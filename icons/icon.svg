@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#26231F"/>
+      <stop offset="100%" stop-color="#171614"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF7F1"/>
+      <stop offset="100%" stop-color="#ECE6DA"/>
+    </linearGradient>
+  </defs>
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle inner border -->
+  <rect x="16" y="16" width="480" height="480" rx="98" fill="none" stroke="#36322C" stroke-width="2"/>
+  <!-- Minimalist Notebook Cover / Sheet -->
+  <rect x="136" y="102" width="240" height="308" rx="22" fill="url(#page)"/>
+  <!-- Spine crease -->
+  <line x1="172" y1="102" x2="172" y2="410" stroke="#D8D0C2" stroke-width="4"/>
+  <!-- Terracotta bookmark ribbon -->
+  <path d="M312 102 L346 102 L346 196 L329 180 L312 196 Z" fill="#C46846"/>
+  <!-- Editorial ruled lines -->
+  <rect x="198" y="176" width="90" height="10" rx="5" fill="#2A2723" opacity="0.88"/>
+  <rect x="198" y="216" width="144" height="8" rx="4" fill="#6E675D" opacity="0.52"/>
+  <rect x="198" y="246" width="132" height="8" rx="4" fill="#6E675D" opacity="0.42"/>
+  <rect x="198" y="276" width="148" height="8" rx="4" fill="#6E675D" opacity="0.42"/>
+  <rect x="198" y="306" width="106" height="8" rx="4" fill="#6E675D" opacity="0.34"/>
+  <!-- Subtle sage session mark at bottom -->
+  <circle cx="206" cy="358" r="8" fill="#5D7D63"/>
+  <rect x="224" y="354" width="64" height="8" rx="4" fill="#5D7D63" opacity="0.55"/>
+</svg>

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-font="serif">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Training Diary — Minimalist Practice Journal</title>
+  <meta name="description" content="A minimalist, mobile-first Training Diary PWA for group training and private lesson notes, with offline support and private GitHub Gist cross-device sync.">
+
+  <!-- PWA & Home Screen Icons -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" id="theme-color-meta" content="#F7F4EE">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Training Diary">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+  <!-- Prevent theme/font flash before CSS renders -->
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('td_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.getElementById('theme-color-meta');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#171614' : '#F7F4EE');
+
+        var savedFont = localStorage.getItem('td_font_v1');
+        if (savedFont === 'serif' || savedFont === 'sans' || savedFont === 'mono') {
+          document.documentElement.setAttribute('data-font', savedFont);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Typography: Newsreader, Plus Jakarta Sans, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Sticky Top App Bar -->
+  <header class="app-header" id="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1 class="brand-title">Training Diary</h1>
+        <span class="offline-pill" id="offline-pill" hidden>Offline</span>
+      </div>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-sync"
+          aria-label="GitHub Gist Sync"
+          title="GitHub Gist Sync"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+          </svg>
+          <span class="sync-dot" id="sync-dot" data-status="idle" aria-hidden="true"></span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-font-switcher"
+          aria-label="Reading font"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="font-popover"
+          title="Typography (Aa)"
+        >
+          <span class="font-btn-label" aria-hidden="true">Aa</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-theme-toggle"
+          aria-label="Toggle light and dark theme"
+          title="Toggle Warm Paper / Warm Charcoal"
+        >
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Aa Font Switcher Popover -->
+  <div class="font-popover" id="font-popover" role="menu" aria-label="Choose reading font" hidden>
+    <div class="popover-heading">Typography</div>
+
+    <button type="button" class="font-option" role="menuitemradio" data-font-choice="serif" aria-checked="true" id="font-opt-serif">
+      <span class="font-option-meta">
+        <span class="font-option-name preview-serif">Newsreader</span>
+        <span class="font-option-desc">Editorial serif</span>
+      </span>
+      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 6 9 17l-5-5"/>
+      </svg>
+    </button>
+
+    <button type="button" class="font-option" role="menuitemradio" data-font-choice="sans" aria-checked="false" id="font-opt-sans">
+      <span class="font-option-meta">
+        <span class="font-option-name preview-sans">Plus Jakarta Sans</span>
+        <span class="font-option-desc">Modern humanist sans</span>
+      </span>
+      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 6 9 17l-5-5"/>
+      </svg>
+    </button>
+
+    <button type="button" class="font-option" role="menuitemradio" data-font-choice="mono" aria-checked="false" id="font-opt-mono">
+      <span class="font-option-meta">
+        <span class="font-option-name preview-mono">JetBrains Mono</span>
+        <span class="font-option-desc">Focused logbook mono</span>
+      </span>
+      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 6 9 17l-5-5"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Main Diary Feed -->
+  <main class="app-main" id="app-main">
+    <section class="controls-stack" aria-label="Filter and search diary entries">
+      <!-- Search -->
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search notes, drills, dates…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search training diary notes"
+        >
+        <button type="button" class="search-clear" id="search-clear" aria-label="Clear search" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Filter Pills + Compact/Full Mode Toggle -->
+      <div class="toolbar-row">
+        <div class="segmented" role="group" aria-label="Filter by session type">
+          <button type="button" class="seg-btn" data-filter="all" aria-pressed="true" id="filter-all">
+            All <span class="seg-count" id="count-all">0</span>
+          </button>
+          <button type="button" class="seg-btn" data-filter="group" aria-pressed="false" id="filter-group">
+            Group <span class="seg-count" id="count-group">0</span>
+          </button>
+          <button type="button" class="seg-btn" data-filter="private" aria-pressed="false" id="filter-private">
+            Private <span class="seg-count" id="count-private">0</span>
+          </button>
+        </div>
+
+        <div class="mode-toggle" role="group" aria-label="Reading view mode">
+          <button type="button" class="mode-btn" data-view-mode="compact" aria-pressed="true" id="view-compact" title="Compact list view">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h16"/>
+              <path d="M4 12h12"/>
+              <path d="M4 17h16"/>
+            </svg>
+            <span>Compact</span>
+          </button>
+          <button type="button" class="mode-btn" data-view-mode="full" aria-pressed="false" id="view-full" title="Full-text reading view">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 6h16"/>
+              <path d="M4 10h16"/>
+              <path d="M4 14h16"/>
+              <path d="M4 18h10"/>
+            </svg>
+            <span>Full</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Entries Feed Container -->
+    <section class="entries-list" id="entries-list" data-view="compact" aria-live="polite" aria-label="Training diary entries"></section>
+
+    <!-- Empty State -->
+    <section class="empty-state" id="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
+        </svg>
+      </div>
+      <h2 class="empty-title" id="empty-title">Your training log starts here</h2>
+      <p class="empty-desc" id="empty-desc">
+        Capture notes from group training and private lessons. Everything works offline and syncs privately through your own GitHub Gist.
+      </p>
+      <button type="button" class="btn btn-primary" id="btn-empty-action">New Entry</button>
+    </section>
+  </main>
+
+  <!-- Floating Compose Button -->
+  <button type="button" class="fab" id="btn-new-entry" aria-label="Write new training diary entry">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 5v14"/>
+      <path d="M5 12h14"/>
+    </svg>
+    <span>New Entry</span>
+  </button>
+
+  <!-- Distraction-Free Reader Overlay -->
+  <div class="reader-overlay" id="reader-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-date" hidden>
+    <div class="reader-topbar">
+      <div class="reader-topbar-inner">
+        <button type="button" class="reader-back" id="btn-reader-close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+          <span>Entries</span>
+        </button>
+
+        <div class="reader-actions">
+          <button type="button" class="icon-btn" id="btn-reader-font" aria-label="Reading font" title="Typography (Aa)">
+            <span class="font-btn-label" aria-hidden="true">Aa</span>
+          </button>
+          <button type="button" class="icon-btn" id="btn-reader-edit" aria-label="Edit entry" title="Edit entry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-reader-delete" aria-label="Delete entry" title="Delete entry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18"/>
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="reader-scroll" id="reader-scroll">
+      <article class="reader-article">
+        <header class="reader-header">
+          <span class="type-badge" id="reader-badge">Group Training</span>
+          <h2 class="reader-date" id="reader-date">Tuesday, December 1, 2026</h2>
+        </header>
+        <div class="reader-body" id="reader-body"></div>
+        <footer class="reader-footer-meta" id="reader-meta"></footer>
+      </article>
+    </div>
+
+    <nav class="reader-nav" aria-label="Entry navigation">
+      <div class="reader-nav-inner">
+        <button type="button" class="reader-nav-btn nav-newer" id="btn-reader-newer">
+          <span class="reader-nav-dir">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+            Newer
+          </span>
+          <span class="reader-nav-sub" id="reader-newer-sub">Latest entry</span>
+        </button>
+
+        <span class="reader-position" id="reader-position">1 / 1</span>
+
+        <button type="button" class="reader-nav-btn nav-older" id="btn-reader-older">
+          <span class="reader-nav-dir">
+            Older
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </span>
+          <span class="reader-nav-sub" id="reader-older-sub">Oldest entry</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Composer / Editor Sheet -->
+  <div class="modal-backdrop" id="composer-modal" role="dialog" aria-modal="true" aria-labelledby="composer-title" hidden>
+    <div class="sheet sheet-composer">
+      <form class="composer-form" id="composer-form" novalidate>
+        <div class="sheet-header">
+          <button type="button" class="btn btn-ghost" id="btn-composer-cancel">Cancel</button>
+          <h2 class="sheet-title" id="composer-title">New Entry</h2>
+          <button type="submit" class="btn btn-primary btn-sm" id="btn-composer-save">Save</button>
+        </div>
+
+        <div class="sheet-body" style="display: flex; flex-direction: column;">
+          <div class="composer-meta-row">
+            <!-- Group Training vs Private Lesson Toggle -->
+            <div class="type-toggle-group" role="group" aria-label="Session type">
+              <button type="button" class="type-toggle-btn" data-type="group" aria-pressed="true" id="toggle-group">
+                <span class="dot" aria-hidden="true"></span>
+                <span>Group Training</span>
+              </button>
+              <button type="button" class="type-toggle-btn" data-type="private" aria-pressed="false" id="toggle-private">
+                <span class="dot" aria-hidden="true"></span>
+                <span>Private Lesson</span>
+              </button>
+            </div>
+
+            <!-- Date Picker -->
+            <div class="date-field-row">
+              <div class="date-label-wrap">
+                <label class="field-label" for="entry-date-input">Date</label>
+                <input type="date" id="entry-date-input" class="date-input" required>
+                <span class="date-human" id="entry-date-human"></span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-date-today">Today</button>
+            </div>
+          </div>
+
+          <label class="sr-only" for="entry-notes-input">Diary notes</label>
+          <textarea
+            id="entry-notes-input"
+            class="notes-textarea"
+            placeholder="Write your training notes… drills, techniques, coaching cues, what clicked, and what to refine next session."
+            required
+          ></textarea>
+        </div>
+
+        <div class="composer-footer">
+          <span id="composer-word-count">0 words</span>
+          <span class="kbd-hint">⌘ / Ctrl + Enter to save</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Private GitHub Gist Sync Sheet -->
+  <div class="modal-backdrop" id="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-sheet-title" hidden>
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 class="sheet-title" id="sync-sheet-title">GitHub Gist Sync</h2>
+        <button type="button" class="icon-btn" id="btn-sync-close" aria-label="Close sync settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="sync-section">
+          <!-- Disconnected Setup View -->
+          <div id="sync-setup-view" class="sync-section">
+            <p class="sync-intro">
+              Sync your diary privately across devices using a secret GitHub Gist. Training Diary automatically discovers or creates <code>training-diary-data.json</code> under your account—your token never leaves this browser.
+            </p>
+
+            <ol class="sync-steps">
+              <li>
+                Open
+                <a href="https://github.com/settings/tokens/new?scopes=gist&description=Training%20Diary%20Sync" target="_blank" rel="noopener noreferrer">
+                  GitHub Token Settings
+                </a>
+                and generate a token with the <strong>gist</strong> scope.
+              </li>
+              <li>Paste your token below and tap <strong>Connect &amp; Sync</strong>.</li>
+              <li>Use the same token on your other devices to auto-discover your private Gist.</li>
+            </ol>
+
+            <form id="sync-connect-form" class="sync-section" novalidate>
+              <div class="token-input-group">
+                <label class="field-label" for="sync-token-input">GitHub Personal Access Token</label>
+                <div class="token-input-wrap">
+                  <input
+                    type="password"
+                    id="sync-token-input"
+                    class="text-input"
+                    placeholder="ghp_… or github_pat_…"
+                    autocomplete="off"
+                    spellcheck="false"
+                  >
+                  <button type="button" class="token-reveal-btn" id="btn-toggle-token-visibility" aria-label="Show token">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="sync-error-box" id="sync-setup-error" hidden></div>
+
+              <button type="submit" class="btn btn-primary" id="btn-sync-connect">
+                Connect &amp; Sync
+              </button>
+            </form>
+          </div>
+
+          <!-- Connected Status View -->
+          <div id="sync-connected-view" class="sync-section" hidden>
+            <div class="sync-status-card">
+              <div class="sync-status-row">
+                <span class="sync-status-label">Status</span>
+                <span class="status-badge" id="sync-status-badge" data-status="synced">Synced</span>
+              </div>
+              <div class="sync-status-row">
+                <span class="sync-status-label">Account</span>
+                <span class="sync-status-value" id="sync-account-name">@user</span>
+              </div>
+              <div class="sync-status-row">
+                <span class="sync-status-label">Private Gist</span>
+                <span class="sync-status-value">
+                  <a id="sync-gist-link" href="#" target="_blank" rel="noopener noreferrer">training-diary-data.json</a>
+                </span>
+              </div>
+              <div class="sync-status-row">
+                <span class="sync-status-label">Last synced</span>
+                <span class="sync-status-value" id="sync-last-time">Just now</span>
+              </div>
+            </div>
+
+            <div class="sync-error-box" id="sync-connected-error" hidden></div>
+
+            <div class="sync-actions-row">
+              <button type="button" class="btn btn-primary" id="btn-sync-now">Sync Now</button>
+              <button type="button" class="btn btn-danger" id="btn-sync-disconnect">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="divider-line"></div>
+
+          <!-- Local Backup Export / Import -->
+          <div class="backup-section">
+            <h3 class="backup-heading">Local Backup</h3>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">Export JSON</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-import-json">Import JSON</button>
+              <input type="file" id="import-file-input" accept="application/json,.json" hidden>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Dialog -->
+  <div class="modal-backdrop" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" hidden>
+    <div class="dialog-card">
+      <h2 class="dialog-title" id="confirm-title">Delete this entry?</h2>
+      <p class="dialog-desc" id="confirm-desc">This entry will be removed from your diary and synced across your connected devices.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-message"></span>
+    <button type="button" class="toast-action" id="toast-action" hidden>Undo</button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
