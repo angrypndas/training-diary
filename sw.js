@@ -2,12 +2,11 @@
  * Training Diary — Offline-First Service Worker
  *
  * - Precaches core app shell & home-screen icons (relative paths for GitHub Pages subpath safety)
- * - Caches Google Fonts (Newsreader, Plus Jakarta Sans, JetBrains Mono) for offline typography
+ * - Cleans up older cache versions on activate
  * - Never caches GitHub API / Gist requests
  */
 
-const CACHE_VERSION = 'training-diary-v1';
-const FONT_CACHE = 'training-diary-fonts-v1';
+const CACHE_VERSION = 'training-diary-v2';
 
 const PRECACHE_URLS = [
   './',
@@ -15,6 +14,7 @@ const PRECACHE_URLS = [
   './styles.css',
   './app.js',
   './sync.js',
+  './markdown.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/favicon-32.png',
@@ -40,7 +40,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_VERSION && key !== FONT_CACHE)
+            .filter((key) => key !== CACHE_VERSION)
             .map((key) => caches.delete(key))
         )
       )
@@ -62,29 +62,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Runtime cache for Google Fonts (CSS + woff2 font files)
-  if (
-    url.hostname === 'fonts.googleapis.com' ||
-    url.hostname === 'fonts.gstatic.com'
-  ) {
-    event.respondWith(
-      caches.open(FONT_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        const fetchPromise = fetch(request)
-          .then((response) => {
-            if (response && (response.ok || response.type === 'opaque')) {
-              cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || fetchPromise;
-      })
-    );
-    return;
-  }
-
-  // Only handle same-origin requests beyond Google Fonts
+  // Only handle same-origin requests
   if (url.origin !== self.location.origin) return;
 
   // Navigation requests: network-first with offline cache fallback

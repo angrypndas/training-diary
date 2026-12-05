@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light" data-font="serif">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Training Diary — Minimalist Practice Journal</title>
-  <meta name="description" content="A minimalist, mobile-first Training Diary PWA for group training and private lesson notes, with offline support and private GitHub Gist cross-device sync.">
+  <title>Training Diary — Minimalist Fencing Journal</title>
+  <meta name="description" content="A minimalist, mobile-first Training Diary PWA for group training, private lessons, fencing feedback, thoughts, and permanent fencing movement notes with offline support and private GitHub Gist sync.">
 
   <!-- PWA & Home Screen Icons -->
   <link rel="manifest" href="./manifest.webmanifest">
@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
 
-  <!-- Prevent theme/font flash before CSS renders -->
+  <!-- Prevent theme flash before CSS renders -->
   <script>
     (function () {
       try {
@@ -26,19 +26,9 @@
         document.documentElement.setAttribute('data-theme', theme);
         var meta = document.getElementById('theme-color-meta');
         if (meta) meta.setAttribute('content', theme === 'dark' ? '#171614' : '#F7F4EE');
-
-        var savedFont = localStorage.getItem('td_font_v1');
-        if (savedFont === 'serif' || savedFont === 'sans' || savedFont === 'mono') {
-          document.documentElement.setAttribute('data-font', savedFont);
-        }
       } catch (e) {}
     })();
   </script>
-
-  <!-- Typography: Newsreader, Plus Jakarta Sans, JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -63,19 +53,6 @@
             <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
           </svg>
           <span class="sync-dot" id="sync-dot" data-status="idle" aria-hidden="true"></span>
-        </button>
-
-        <button
-          type="button"
-          class="icon-btn"
-          id="btn-font-switcher"
-          aria-label="Reading font"
-          aria-haspopup="menu"
-          aria-expanded="false"
-          aria-controls="font-popover"
-          title="Typography (Aa)"
-        >
-          <span class="font-btn-label" aria-hidden="true">Aa</span>
         </button>
 
         <button
@@ -106,44 +83,35 @@
     </div>
   </header>
 
-  <!-- Aa Font Switcher Popover -->
-  <div class="font-popover" id="font-popover" role="menu" aria-label="Choose reading font" hidden>
-    <div class="popover-heading">Typography</div>
-
-    <button type="button" class="font-option" role="menuitemradio" data-font-choice="serif" aria-checked="true" id="font-opt-serif">
-      <span class="font-option-meta">
-        <span class="font-option-name preview-serif">Newsreader</span>
-        <span class="font-option-desc">Editorial serif</span>
-      </span>
-      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20 6 9 17l-5-5"/>
-      </svg>
-    </button>
-
-    <button type="button" class="font-option" role="menuitemradio" data-font-choice="sans" aria-checked="false" id="font-opt-sans">
-      <span class="font-option-meta">
-        <span class="font-option-name preview-sans">Plus Jakarta Sans</span>
-        <span class="font-option-desc">Modern humanist sans</span>
-      </span>
-      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20 6 9 17l-5-5"/>
-      </svg>
-    </button>
-
-    <button type="button" class="font-option" role="menuitemradio" data-font-choice="mono" aria-checked="false" id="font-opt-mono">
-      <span class="font-option-meta">
-        <span class="font-option-name preview-mono">JetBrains Mono</span>
-        <span class="font-option-desc">Focused logbook mono</span>
-      </span>
-      <svg class="font-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20 6 9 17l-5-5"/>
-      </svg>
-    </button>
-  </div>
-
-  <!-- Main Diary Feed -->
+  <!-- Main Diary & Movements Workspace -->
   <main class="app-main" id="app-main">
-    <section class="controls-stack" aria-label="Filter and search diary entries">
+    <!-- Primary Section Tabs: Diary vs. Permanent Fencing Movements -->
+    <nav class="primary-tabs" role="tablist" aria-label="Diary sections">
+      <button
+        type="button"
+        class="primary-tab"
+        role="tab"
+        id="tab-diary"
+        data-tab="diary"
+        aria-selected="true"
+      >
+        <span>Diary</span>
+        <span class="tab-count" id="tab-count-diary">0</span>
+      </button>
+      <button
+        type="button"
+        class="primary-tab"
+        role="tab"
+        id="tab-movements"
+        data-tab="movements"
+        aria-selected="false"
+      >
+        <span>Movements</span>
+        <span class="tab-count" id="tab-count-movements">0</span>
+      </button>
+    </nav>
+
+    <section class="controls-stack" aria-label="Filter and search entries">
       <!-- Search -->
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -157,7 +125,7 @@
           placeholder="Search notes, drills, dates…"
           autocomplete="off"
           spellcheck="false"
-          aria-label="Search training diary notes"
+          aria-label="Search entries"
         >
         <button type="button" class="search-clear" id="search-clear" aria-label="Clear search" hidden>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -167,44 +135,95 @@
         </button>
       </div>
 
-      <!-- Filter Pills + Compact/Full Mode Toggle -->
-      <div class="toolbar-row">
-        <div class="segmented" role="group" aria-label="Filter by session type">
-          <button type="button" class="seg-btn" data-filter="all" aria-pressed="true" id="filter-all">
-            All <span class="seg-count" id="count-all">0</span>
-          </button>
-          <button type="button" class="seg-btn" data-filter="group" aria-pressed="false" id="filter-group">
-            Group <span class="seg-count" id="count-group">0</span>
-          </button>
-          <button type="button" class="seg-btn" data-filter="private" aria-pressed="false" id="filter-private">
-            Private <span class="seg-count" id="count-private">0</span>
-          </button>
+      <!-- Diary Tab Filters -->
+      <div class="filter-panel" id="diary-filters">
+        <div class="toolbar-row">
+          <div class="segmented" role="group" aria-label="Filter by session type">
+            <button type="button" class="seg-btn" data-filter="all" aria-pressed="true" id="filter-all">
+              All <span class="seg-count" id="count-all">0</span>
+            </button>
+            <button type="button" class="seg-btn" data-filter="group" aria-pressed="false" id="filter-group">
+              Group <span class="seg-count" id="count-group">0</span>
+            </button>
+            <button type="button" class="seg-btn" data-filter="private" aria-pressed="false" id="filter-private">
+              Private <span class="seg-count" id="count-private">0</span>
+            </button>
+          </div>
+
+          <div class="mode-toggle" role="group" aria-label="Reading view mode">
+            <button type="button" class="mode-btn" data-view-mode="compact" aria-pressed="true" id="view-compact" title="Compact list view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7h16"/>
+                <path d="M4 12h12"/>
+                <path d="M4 17h16"/>
+              </svg>
+              <span>Compact</span>
+            </button>
+            <button type="button" class="mode-btn" data-view-mode="full" aria-pressed="false" id="view-full" title="Full-text reading view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 6h16"/>
+                <path d="M4 10h16"/>
+                <path d="M4 14h16"/>
+                <path d="M4 18h10"/>
+              </svg>
+              <span>Full</span>
+            </button>
+          </div>
         </div>
 
-        <div class="mode-toggle" role="group" aria-label="Reading view mode">
-          <button type="button" class="mode-btn" data-view-mode="compact" aria-pressed="true" id="view-compact" title="Compact list view">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 7h16"/>
-              <path d="M4 12h12"/>
-              <path d="M4 17h16"/>
-            </svg>
-            <span>Compact</span>
-          </button>
-          <button type="button" class="mode-btn" data-view-mode="full" aria-pressed="false" id="view-full" title="Full-text reading view">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 6h16"/>
-              <path d="M4 10h16"/>
-              <path d="M4 14h16"/>
-              <path d="M4 18h10"/>
-            </svg>
-            <span>Full</span>
-          </button>
+        <!-- Feedback vs Thoughts Filter -->
+        <div class="toolbar-row toolbar-row-secondary">
+          <div class="segmented" role="group" aria-label="Filter by fencing feedback or thoughts">
+            <button type="button" class="seg-btn" data-category-filter="all" aria-pressed="true" id="cat-filter-all">
+              All Types <span class="seg-count" id="count-cat-all">0</span>
+            </button>
+            <button type="button" class="seg-btn" data-category-filter="feedback" aria-pressed="false" id="cat-filter-feedback">
+              Fencing Feedback <span class="seg-count" id="count-feedback">0</span>
+            </button>
+            <button type="button" class="seg-btn" data-category-filter="thoughts" aria-pressed="false" id="cat-filter-thoughts">
+              Thoughts <span class="seg-count" id="count-thoughts">0</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Movements Tab Filters -->
+      <div class="filter-panel" id="movements-filters" hidden>
+        <div class="toolbar-row">
+          <div class="segmented" role="group" aria-label="Filter movements">
+            <button type="button" class="seg-btn" data-movement-filter="all" aria-pressed="true" id="mov-filter-all">
+              All Movements <span class="seg-count" id="count-mov-all">0</span>
+            </button>
+            <button type="button" class="seg-btn" data-movement-filter="pinned" aria-pressed="false" id="mov-filter-pinned">
+              Pinned <span class="seg-count" id="count-mov-pinned">0</span>
+            </button>
+          </div>
+
+          <div class="mode-toggle" role="group" aria-label="Reading view mode">
+            <button type="button" class="mode-btn" data-view-mode="compact" aria-pressed="true" id="mov-view-compact" title="Compact list view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7h16"/>
+                <path d="M4 12h12"/>
+                <path d="M4 17h16"/>
+              </svg>
+              <span>Compact</span>
+            </button>
+            <button type="button" class="mode-btn" data-view-mode="full" aria-pressed="false" id="mov-view-full" title="Full-text reading view">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 6h16"/>
+                <path d="M4 10h16"/>
+                <path d="M4 14h16"/>
+                <path d="M4 18h10"/>
+              </svg>
+              <span>Full</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- Entries Feed Container -->
-    <section class="entries-list" id="entries-list" data-view="compact" aria-live="polite" aria-label="Training diary entries"></section>
+    <section class="entries-list" id="entries-list" data-view="compact" aria-live="polite" aria-label="Entries list"></section>
 
     <!-- Empty State -->
     <section class="empty-state" id="empty-state" hidden>
@@ -215,35 +234,38 @@
       </div>
       <h2 class="empty-title" id="empty-title">Your training log starts here</h2>
       <p class="empty-desc" id="empty-desc">
-        Capture notes from group training and private lessons. Everything works offline and syncs privately through your own GitHub Gist.
+        Capture fencing feedback and thoughts from group training and private lessons. Everything works offline and syncs privately through your own GitHub Gist.
       </p>
       <button type="button" class="btn btn-primary" id="btn-empty-action">New Entry</button>
     </section>
   </main>
 
   <!-- Floating Compose Button -->
-  <button type="button" class="fab" id="btn-new-entry" aria-label="Write new training diary entry">
+  <button type="button" class="fab" id="btn-new-entry" aria-label="Write new entry">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 5v14"/>
       <path d="M5 12h14"/>
     </svg>
-    <span>New Entry</span>
+    <span id="fab-label">New Entry</span>
   </button>
 
   <!-- Distraction-Free Reader Overlay -->
-  <div class="reader-overlay" id="reader-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-date" hidden>
+  <div class="reader-overlay" id="reader-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-heading" hidden>
     <div class="reader-topbar">
       <div class="reader-topbar-inner">
         <button type="button" class="reader-back" id="btn-reader-close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m15 18-6-6 6-6"/>
           </svg>
-          <span>Entries</span>
+          <span id="reader-back-label">Entries</span>
         </button>
 
         <div class="reader-actions">
-          <button type="button" class="icon-btn" id="btn-reader-font" aria-label="Reading font" title="Typography (Aa)">
-            <span class="font-btn-label" aria-hidden="true">Aa</span>
+          <button type="button" class="icon-btn pin-icon-btn" id="btn-reader-pin" aria-label="Pin entry" aria-pressed="false" title="Pin entry">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 17v5"/>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+            </svg>
           </button>
           <button type="button" class="icon-btn" id="btn-reader-edit" aria-label="Edit entry" title="Edit entry">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -264,10 +286,11 @@
     <div class="reader-scroll" id="reader-scroll">
       <article class="reader-article">
         <header class="reader-header">
-          <span class="type-badge" id="reader-badge">Group Training</span>
-          <h2 class="reader-date" id="reader-date">Tuesday, December 1, 2026</h2>
+          <div class="badge-row" id="reader-badges"></div>
+          <h2 class="reader-heading" id="reader-heading">Tuesday, December 1, 2026</h2>
+          <p class="reader-subdate" id="reader-subdate" hidden></p>
         </header>
-        <div class="reader-body" id="reader-body"></div>
+        <div class="reader-body md-content" id="reader-body"></div>
         <footer class="reader-footer-meta" id="reader-meta"></footer>
       </article>
     </div>
@@ -279,7 +302,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m15 18-6-6 6-6"/>
             </svg>
-            Newer
+            <span id="reader-newer-label">Newer</span>
           </span>
           <span class="reader-nav-sub" id="reader-newer-sub">Latest entry</span>
         </button>
@@ -288,7 +311,7 @@
 
         <button type="button" class="reader-nav-btn nav-older" id="btn-reader-older">
           <span class="reader-nav-dir">
-            Older
+            <span id="reader-older-label">Older</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m9 18 6-6-6-6"/>
             </svg>
@@ -306,31 +329,125 @@
         <div class="sheet-header">
           <button type="button" class="btn btn-ghost" id="btn-composer-cancel">Cancel</button>
           <h2 class="sheet-title" id="composer-title">New Entry</h2>
-          <button type="submit" class="btn btn-primary btn-sm" id="btn-composer-save">Save</button>
+          <div class="sheet-header-right">
+            <button
+              type="button"
+              class="icon-btn pin-icon-btn"
+              id="btn-composer-pin"
+              aria-label="Pin entry"
+              aria-pressed="false"
+              title="Pin to top"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 17v5"/>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-composer-save">Save</button>
+          </div>
         </div>
 
-        <div class="sheet-body" style="display: flex; flex-direction: column;">
+        <div class="sheet-body composer-body">
           <div class="composer-meta-row">
-            <!-- Group Training vs Private Lesson Toggle -->
-            <div class="type-toggle-group" role="group" aria-label="Session type">
-              <button type="button" class="type-toggle-btn" data-type="group" aria-pressed="true" id="toggle-group">
-                <span class="dot" aria-hidden="true"></span>
-                <span>Group Training</span>
+            <!-- Title (required for Movements, optional for Diary) -->
+            <div class="title-field-wrap" id="composer-title-wrap">
+              <label class="sr-only" for="entry-title-input">Title</label>
+              <input
+                type="text"
+                id="entry-title-input"
+                class="title-input"
+                placeholder="Optional title…"
+                autocomplete="off"
+              >
+            </div>
+
+            <!-- Diary-only controls -->
+            <div class="composer-diary-meta" id="composer-diary-meta">
+              <!-- Group Training vs Private Lesson Toggle -->
+              <div class="type-toggle-group" role="group" aria-label="Session type">
+                <button type="button" class="type-toggle-btn" data-type="group" aria-pressed="true" id="toggle-group">
+                  <span class="dot" aria-hidden="true"></span>
+                  <span>Group Training</span>
+                </button>
+                <button type="button" class="type-toggle-btn" data-type="private" aria-pressed="false" id="toggle-private">
+                  <span class="dot" aria-hidden="true"></span>
+                  <span>Private Lesson</span>
+                </button>
+              </div>
+
+              <!-- Fencing Feedback vs Thoughts Toggle -->
+              <div class="type-toggle-group" role="group" aria-label="Entry category">
+                <button type="button" class="type-toggle-btn" data-category="feedback" aria-pressed="true" id="toggle-feedback">
+                  <span class="dot" aria-hidden="true"></span>
+                  <span>Fencing Feedback</span>
+                </button>
+                <button type="button" class="type-toggle-btn" data-category="thoughts" aria-pressed="false" id="toggle-thoughts">
+                  <span class="dot" aria-hidden="true"></span>
+                  <span>Thoughts</span>
+                </button>
+              </div>
+
+              <!-- Date Picker -->
+              <div class="date-field-row">
+                <div class="date-label-wrap">
+                  <label class="field-label" for="entry-date-input">Date</label>
+                  <input type="date" id="entry-date-input" class="date-input" required>
+                  <span class="date-human" id="entry-date-human"></span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-date-today">Today</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rich Text Formatting & Table Toolbar -->
+          <div class="format-toolbar" id="format-toolbar" role="toolbar" aria-label="Text formatting">
+            <div class="format-tools-scroll">
+              <button type="button" class="fmt-btn" data-fmt="heading" title="Heading" aria-label="Heading">H</button>
+              <button type="button" class="fmt-btn fmt-bold" data-fmt="bold" title="Bold (⌘/Ctrl+B)" aria-label="Bold">B</button>
+              <button type="button" class="fmt-btn fmt-italic" data-fmt="italic" title="Italic (⌘/Ctrl+I)" aria-label="Italic">I</button>
+              <button type="button" class="fmt-btn fmt-underline" data-fmt="underline" title="Underline (⌘/Ctrl+U)" aria-label="Underline">U</button>
+              <span class="fmt-sep" aria-hidden="true"></span>
+              <button type="button" class="fmt-btn" data-fmt="bullet" title="Bullet list" aria-label="Bullet list">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M8 6h13"/>
+                  <path d="M8 12h13"/>
+                  <path d="M8 18h13"/>
+                  <circle cx="4" cy="6" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="12" r="1" fill="currentColor"/>
+                  <circle cx="4" cy="18" r="1" fill="currentColor"/>
+                </svg>
               </button>
-              <button type="button" class="type-toggle-btn" data-type="private" aria-pressed="false" id="toggle-private">
-                <span class="dot" aria-hidden="true"></span>
-                <span>Private Lesson</span>
+              <button type="button" class="fmt-btn" data-fmt="numbered" title="Numbered list" aria-label="Numbered list">1.</button>
+              <button type="button" class="fmt-btn" data-fmt="checklist" title="Checklist" aria-label="Checklist">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="6" height="6" rx="1"/>
+                  <path d="m4.5 8 1.2 1.2 2-2.2"/>
+                  <path d="M13 8h8"/>
+                  <rect x="3" y="14" width="6" height="6" rx="1"/>
+                  <path d="M13 17h8"/>
+                </svg>
+              </button>
+              <button type="button" class="fmt-btn" data-fmt="quote" title="Cue / Blockquote" aria-label="Quote">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V21z"/>
+                  <path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3z"/>
+                </svg>
+              </button>
+              <span class="fmt-sep" aria-hidden="true"></span>
+              <button type="button" class="fmt-btn fmt-table-btn" id="btn-insert-table" title="Insert table" aria-label="Insert table">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2"/>
+                  <path d="M3 10h18"/>
+                  <path d="M9 4v16"/>
+                  <path d="M15 4v16"/>
+                </svg>
+                <span>Table</span>
               </button>
             </div>
 
-            <!-- Date Picker -->
-            <div class="date-field-row">
-              <div class="date-label-wrap">
-                <label class="field-label" for="entry-date-input">Date</label>
-                <input type="date" id="entry-date-input" class="date-input" required>
-                <span class="date-human" id="entry-date-human"></span>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-date-today">Today</button>
+            <div class="composer-mode-switch" role="group" aria-label="Editor mode">
+              <button type="button" class="cm-btn" id="btn-mode-write" aria-pressed="true">Write</button>
+              <button type="button" class="cm-btn" id="btn-mode-preview" aria-pressed="false">Preview</button>
             </div>
           </div>
 
@@ -338,9 +455,11 @@
           <textarea
             id="entry-notes-input"
             class="notes-textarea"
-            placeholder="Write your training notes… drills, techniques, coaching cues, what clicked, and what to refine next session."
+            placeholder="Write your training notes… drills, techniques, coaching cues, tables, and what to refine next session."
             required
           ></textarea>
+
+          <div class="composer-preview md-content" id="composer-preview" hidden></div>
         </div>
 
         <div class="composer-footer">
@@ -348,6 +467,44 @@
           <span class="kbd-hint">⌘ / Ctrl + Enter to save</span>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Insert Table Builder Modal -->
+  <div class="modal-backdrop" id="table-modal" role="dialog" aria-modal="true" aria-labelledby="table-modal-title" hidden>
+    <div class="sheet sheet-table">
+      <div class="sheet-header">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-table-cancel">Cancel</button>
+        <h2 class="sheet-title" id="table-modal-title">Insert Table</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-table-confirm">Insert</button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="table-controls">
+          <div class="stepper-group">
+            <span class="field-label">Columns</span>
+            <div class="stepper">
+              <button type="button" class="stepper-btn" id="btn-cols-dec" aria-label="Decrease columns">−</button>
+              <span class="stepper-val" id="table-cols-val">3</span>
+              <button type="button" class="stepper-btn" id="btn-cols-inc" aria-label="Increase columns">+</button>
+            </div>
+          </div>
+
+          <div class="stepper-group">
+            <span class="field-label">Rows</span>
+            <div class="stepper">
+              <button type="button" class="stepper-btn" id="btn-rows-dec" aria-label="Decrease rows">−</button>
+              <span class="stepper-val" id="table-rows-val">3</span>
+              <button type="button" class="stepper-btn" id="btn-rows-inc" aria-label="Increase rows">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-builder-scroll">
+          <table class="table-builder-grid" id="table-builder-grid" aria-label="Table cells"></table>
+        </div>
+        <p class="table-builder-hint">Fill in headers and cells below, or tap Insert to add a blank template you can edit directly in your notes.</p>
+      </div>
     </div>
   </div>
 
@@ -369,7 +526,7 @@
           <!-- Disconnected Setup View -->
           <div id="sync-setup-view" class="sync-section">
             <p class="sync-intro">
-              Sync your diary privately across devices using a secret GitHub Gist. Training Diary automatically discovers or creates <code>training-diary-data.json</code> under your account—your token never leaves this browser.
+              Sync your diary and permanent fencing movements privately across devices using a secret GitHub Gist. Training Diary automatically discovers or creates <code>training-diary-data.json</code> under your account—your token never leaves this browser.
             </p>
 
             <ol class="sync-steps">
@@ -378,10 +535,10 @@
                 <a href="https://github.com/settings/tokens/new?scopes=gist&description=Training%20Diary%20Sync" target="_blank" rel="noopener noreferrer">
                   GitHub Token Settings
                 </a>
-                and generate a token with the <strong>gist</strong> scope.
+                and generate a token with only the <strong>gist</strong> scope.
               </li>
               <li>Paste your token below and tap <strong>Connect &amp; Sync</strong>.</li>
-              <li>Use the same token on your other devices to auto-discover your private Gist.</li>
+              <li>Use the same token (or another gist token on your account) on your other devices to auto-discover your private Gist.</li>
             </ol>
 
             <form id="sync-connect-form" class="sync-section" novalidate>
@@ -464,7 +621,7 @@
   <div class="modal-backdrop" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" hidden>
     <div class="dialog-card">
       <h2 class="dialog-title" id="confirm-title">Delete this entry?</h2>
-      <p class="dialog-desc" id="confirm-desc">This entry will be removed from your diary and synced across your connected devices.</p>
+      <p class="dialog-desc" id="confirm-desc">This entry will be removed and synced across your connected devices.</p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-confirm-cancel">Cancel</button>
         <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-delete">Delete</button>

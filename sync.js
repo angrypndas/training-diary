@@ -51,7 +51,11 @@ export function clearSyncConfig() {
 export function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   const now = new Date().toISOString();
+  const section = raw.section === 'movements' ? 'movements' : 'diary';
   const type = raw.type === 'private' ? 'private' : 'group';
+  const category = raw.category === 'thoughts' ? 'thoughts' : 'feedback';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const pinned = Boolean(raw.pinned);
   const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)
     ? raw.date
     : now.slice(0, 10);
@@ -60,7 +64,11 @@ export function normalizeEntry(raw) {
 
   return {
     id: String(raw.id),
+    section,
     type,
+    category,
+    title,
+    pinned,
     date,
     notes: typeof raw.notes === 'string' ? raw.notes : '',
     createdAt,

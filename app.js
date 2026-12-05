@@ -10,6 +10,13 @@ import {
   syncWithGist,
 } from './sync.js';
 
+import {
+  renderMarkdownToElement,
+  markdownToPlainExcerpt,
+  hasMarkdownTable,
+  buildMarkdownTable,
+} from './markdown.js';
+
 /* ==========================================================================
    Storage Keys & State
    ========================================================================== */
@@ -17,28 +24,44 @@ import {
 const KEYS = {
   ENTRIES: 'td_entries_v1',
   THEME: 'td_theme_v1',
-  FONT: 'td_font_v1',
   VIEW_MODE: 'td_view_mode_v1',
+  TAB: 'td_tab_v1',
 };
 
 const state = {
-  entries: [],           // includes tombstones (deleted: true) for cross-device sync
-  filter: 'all',         // 'all' | 'group' | 'private'
+  entries: [],              // includes tombstones (deleted: true) for cross-device sync
+  activeTab: 'diary',       // 'diary' | 'movements'
+  filter: 'all',            // Diary session filter: 'all' | 'group' | 'private'
+  categoryFilter: 'all',    // Diary kind filter: 'all' | 'feedback' | 'thoughts'
+  movementFilter: 'all',    // Movements filter: 'all' | 'pinned'
   search: '',
-  viewMode: 'compact',   // 'compact' | 'full'
-  theme: 'light',        // 'light' | 'dark'
-  font: 'serif',         // 'serif' | 'sans' | 'mono'
+  viewMode: 'compact',      // 'compact' | 'full'
+  theme: 'light',           // 'light' | 'dark'
 
   // Active overlays
   readerEntryId: null,
   editingEntryId: null,
+  composerSection: 'diary', // 'diary' | 'movements'
   composerType: 'group',
+  composerCategory: 'feedback',
+  composerPinned: false,
+  composerPreview: false,
   pendingDeleteId: null,
   lastDeletedSnapshot: null,
 
+  // Table builder state
+  tableCols: 3,
+  tableRows: 3,
+  tableHeaders: ['', '', ''],
+  tableCells: [
+    ['', '', ''],
+    ['', '', ''],
+    ['', '', ''],
+  ],
+
   // Sync runtime state
   syncConfig: null,
-  syncStatus: 'idle',    // 'idle' | 'synced' | 'syncing' | 'pending' | 'offline' | 'error'
+  syncStatus: 'idle',
   syncError: '',
   syncInFlight: false,
   syncQueued: false,
@@ -56,22 +79,36 @@ const el = {
   // Header buttons
   btnSync: document.getElementById('btn-sync'),
   syncDot: document.getElementById('sync-dot'),
-  btnFontSwitcher: document.getElementById('btn-font-switcher'),
   btnThemeToggle: document.getElementById('btn-theme-toggle'),
   iconSun: document.getElementById('icon-sun'),
   iconMoon: document.getElementById('icon-moon'),
 
-  // Font popover
-  fontPopover: document.getElementById('font-popover'),
-  fontOptions: Array.from(document.querySelectorAll('[data-font-choice]')),
+  // Tabs
+  tabDiary: document.getElementById('tab-diary'),
+  tabMovements: document.getElementById('tab-movements'),
+  tabCountDiary: document.getElementById('tab-count-diary'),
+  tabCountMovements: document.getElementById('tab-count-movements'),
 
   // Controls
   searchInput: document.getElementById('search-input'),
   searchClear: document.getElementById('search-clear'),
+  diaryFilters: document.getElementById('diary-filters'),
+  movementsFilters: document.getElementById('movements-filters'),
+
   filterBtns: Array.from(document.querySelectorAll('[data-filter]')),
   countAll: document.getElementById('count-all'),
   countGroup: document.getElementById('count-group'),
   countPrivate: document.getElementById('count-private'),
+
+  catFilterBtns: Array.from(document.querySelectorAll('[data-category-filter]')),
+  countCatAll: document.getElementById('count-cat-all'),
+  countFeedback: document.getElementById('count-feedback'),
+  countThoughts: document.getElementById('count-thoughts'),
+
+  movFilterBtns: Array.from(document.querySelectorAll('[data-movement-filter]')),
+  countMovAll: document.getElementById('count-mov-all'),
+  countMovPinned: document.getElementById('count-mov-pinned'),
+
   viewBtns: Array.from(document.querySelectorAll('[data-view-mode]')),
 
   // Feed
@@ -81,20 +118,25 @@ const el = {
   emptyDesc: document.getElementById('empty-desc'),
   btnEmptyAction: document.getElementById('btn-empty-action'),
   btnNewEntry: document.getElementById('btn-new-entry'),
+  fabLabel: document.getElementById('fab-label'),
 
   // Reader
   readerOverlay: document.getElementById('reader-overlay'),
   readerScroll: document.getElementById('reader-scroll'),
   btnReaderClose: document.getElementById('btn-reader-close'),
-  btnReaderFont: document.getElementById('btn-reader-font'),
+  readerBackLabel: document.getElementById('reader-back-label'),
+  btnReaderPin: document.getElementById('btn-reader-pin'),
   btnReaderEdit: document.getElementById('btn-reader-edit'),
   btnReaderDelete: document.getElementById('btn-reader-delete'),
-  readerBadge: document.getElementById('reader-badge'),
-  readerDate: document.getElementById('reader-date'),
+  readerBadges: document.getElementById('reader-badges'),
+  readerHeading: document.getElementById('reader-heading'),
+  readerSubdate: document.getElementById('reader-subdate'),
   readerBody: document.getElementById('reader-body'),
   readerMeta: document.getElementById('reader-meta'),
   btnReaderNewer: document.getElementById('btn-reader-newer'),
   btnReaderOlder: document.getElementById('btn-reader-older'),
+  readerNewerLabel: document.getElementById('reader-newer-label'),
+  readerOlderLabel: document.getElementById('reader-older-label'),
   readerNewerSub: document.getElementById('reader-newer-sub'),
   readerOlderSub: document.getElementById('reader-older-sub'),
   readerPosition: document.getElementById('reader-position'),
@@ -104,14 +146,36 @@ const el = {
   composerForm: document.getElementById('composer-form'),
   composerTitle: document.getElementById('composer-title'),
   btnComposerCancel: document.getElementById('btn-composer-cancel'),
+  btnComposerPin: document.getElementById('btn-composer-pin'),
   btnComposerSave: document.getElementById('btn-composer-save'),
+  entryTitleInput: document.getElementById('entry-title-input'),
+  composerDiaryMeta: document.getElementById('composer-diary-meta'),
   toggleGroup: document.getElementById('toggle-group'),
   togglePrivate: document.getElementById('toggle-private'),
+  toggleFeedback: document.getElementById('toggle-feedback'),
+  toggleThoughts: document.getElementById('toggle-thoughts'),
   entryDateInput: document.getElementById('entry-date-input'),
   entryDateHuman: document.getElementById('entry-date-human'),
   btnDateToday: document.getElementById('btn-date-today'),
+  formatBtns: Array.from(document.querySelectorAll('[data-fmt]')),
+  btnInsertTable: document.getElementById('btn-insert-table'),
+  btnModeWrite: document.getElementById('btn-mode-write'),
+  btnModePreview: document.getElementById('btn-mode-preview'),
   entryNotesInput: document.getElementById('entry-notes-input'),
+  composerPreview: document.getElementById('composer-preview'),
   composerWordCount: document.getElementById('composer-word-count'),
+
+  // Table Builder Modal
+  tableModal: document.getElementById('table-modal'),
+  btnTableCancel: document.getElementById('btn-table-cancel'),
+  btnTableConfirm: document.getElementById('btn-table-confirm'),
+  btnColsDec: document.getElementById('btn-cols-dec'),
+  btnColsInc: document.getElementById('btn-cols-inc'),
+  tableColsVal: document.getElementById('table-cols-val'),
+  btnRowsDec: document.getElementById('btn-rows-dec'),
+  btnRowsInc: document.getElementById('btn-rows-inc'),
+  tableRowsVal: document.getElementById('table-rows-val'),
+  tableBuilderGrid: document.getElementById('table-builder-grid'),
 
   // Sync Sheet
   syncModal: document.getElementById('sync-modal'),
@@ -204,13 +268,17 @@ function formatRelativeTime(iso) {
 }
 
 function countWords(text) {
-  const trimmed = (text || '').trim();
-  if (!trimmed) return 0;
-  return trimmed.split(/\s+/).length;
+  const plain = markdownToPlainExcerpt(text || '');
+  if (!plain.trim()) return 0;
+  return plain.trim().split(/\s+/).length;
 }
 
 function typeLabel(type) {
   return type === 'private' ? 'Private Lesson' : 'Group Training';
+}
+
+function categoryLabel(category) {
+  return category === 'thoughts' ? 'Thoughts' : 'Fencing Feedback';
 }
 
 function escapeRegExp(str) {
@@ -242,6 +310,28 @@ function renderHighlightedText(container, text, query) {
     }
   }
   container.appendChild(frag);
+}
+
+function createPinSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const p1 = document.createElementNS(ns, 'path');
+  p1.setAttribute('d', 'M12 17v5');
+  const p2 = document.createElementNS(ns, 'path');
+  p2.setAttribute(
+    'd',
+    'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'
+  );
+  svg.appendChild(p1);
+  svg.appendChild(p2);
+  return svg;
 }
 
 /* ==========================================================================
@@ -296,38 +386,64 @@ function persistEntries() {
   localStorage.setItem(KEYS.ENTRIES, JSON.stringify(state.entries));
 }
 
-function getActiveEntries() {
-  return state.entries
-    .filter((entry) => !entry.deleted)
-    .sort((a, b) => {
-      if (a.date !== b.date) return b.date.localeCompare(a.date);
-      return (b.createdAt || '').localeCompare(a.createdAt || '');
-    });
-}
-
-function getVisibleEntries() {
-  const active = getActiveEntries();
-  const query = state.search.trim().toLowerCase();
-
-  return active.filter((entry) => {
-    if (state.filter !== 'all' && entry.type !== state.filter) {
-      return false;
-    }
-    if (!query) return true;
-
-    const fullDate = fmtFullDate.format(parseLocalDate(entry.date)).toLowerCase();
-    const label = typeLabel(entry.type).toLowerCase();
-    return (
-      entry.notes.toLowerCase().includes(query) ||
-      entry.date.includes(query) ||
-      fullDate.includes(query) ||
-      label.includes(query)
-    );
+function sortDiaryEntries(list) {
+  return [...list].sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
   });
 }
 
+function sortMovementEntries(list) {
+  return [...list].sort((a, b) => {
+    return (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '');
+  });
+}
+
+function getActiveEntriesForSection(section) {
+  const filtered = state.entries.filter((e) => !e.deleted && e.section === section);
+  return section === 'movements' ? sortMovementEntries(filtered) : sortDiaryEntries(filtered);
+}
+
+function getVisibleEntries() {
+  const section = state.activeTab;
+  const active = getActiveEntriesForSection(section);
+  const query = state.search.trim().toLowerCase();
+
+  const matching = active.filter((entry) => {
+    if (section === 'diary') {
+      if (state.filter !== 'all' && entry.type !== state.filter) return false;
+      if (state.categoryFilter !== 'all' && entry.category !== state.categoryFilter) return false;
+    } else {
+      if (state.movementFilter === 'pinned' && !entry.pinned) return false;
+    }
+
+    if (!query) return true;
+
+    const titleText = (entry.title || '').toLowerCase();
+    const notesText = (entry.notes || '').toLowerCase();
+    if (titleText.includes(query) || notesText.includes(query)) return true;
+
+    if (section === 'diary') {
+      const fullDate = fmtFullDate.format(parseLocalDate(entry.date)).toLowerCase();
+      return (
+        entry.date.includes(query) ||
+        fullDate.includes(query) ||
+        typeLabel(entry.type).toLowerCase().includes(query) ||
+        categoryLabel(entry.category).toLowerCase().includes(query)
+      );
+    }
+
+    return 'fencing movement permanent'.includes(query);
+  });
+
+  // Always order pinned entries first so reader sequence matches visual order
+  const pinned = matching.filter((e) => e.pinned);
+  const regular = matching.filter((e) => !e.pinned);
+  return [...pinned, ...regular];
+}
+
 /* ==========================================================================
-   Theme, Font & View Mode
+   Theme, Tabs & View Mode
    ========================================================================== */
 
 function applyTheme(theme, persist = true) {
@@ -345,18 +461,6 @@ function applyTheme(theme, persist = true) {
   }
 }
 
-function applyFont(font, persist = true) {
-  const valid = font === 'sans' || font === 'mono' ? font : 'serif';
-  state.font = valid;
-  document.documentElement.setAttribute('data-font', valid);
-  for (const opt of el.fontOptions) {
-    opt.setAttribute('aria-checked', String(opt.dataset.fontChoice === valid));
-  }
-  if (persist) {
-    localStorage.setItem(KEYS.FONT, valid);
-  }
-}
-
 function applyViewMode(mode, persist = true) {
   state.viewMode = mode === 'full' ? 'full' : 'compact';
   el.entriesList.dataset.view = state.viewMode;
@@ -366,125 +470,288 @@ function applyViewMode(mode, persist = true) {
   if (persist) {
     localStorage.setItem(KEYS.VIEW_MODE, state.viewMode);
   }
+  renderFeed();
 }
 
-function toggleFontPopover(forceOpen) {
-  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : el.fontPopover.hidden;
-  el.fontPopover.hidden = !shouldOpen;
-  el.btnFontSwitcher.setAttribute('aria-expanded', String(shouldOpen));
+function applyTab(tab, persist = true) {
+  state.activeTab = tab === 'movements' ? 'movements' : 'diary';
+  el.tabDiary.setAttribute('aria-selected', String(state.activeTab === 'diary'));
+  el.tabMovements.setAttribute('aria-selected', String(state.activeTab === 'movements'));
+
+  const isMovements = state.activeTab === 'movements';
+  el.diaryFilters.hidden = isMovements;
+  el.movementsFilters.hidden = !isMovements;
+  el.searchInput.placeholder = isMovements
+    ? 'Search movements, footwork, cues, tables…'
+    : 'Search notes, drills, feedback, dates…';
+  el.fabLabel.textContent = isMovements ? 'New Movement' : 'New Entry';
+  el.btnNewEntry.setAttribute('aria-label', isMovements ? 'Add permanent fencing movement' : 'Write new diary entry');
+
+  if (persist) {
+    localStorage.setItem(KEYS.TAB, state.activeTab);
+  }
+  renderFeed();
 }
 
 /* ==========================================================================
    Feed Rendering
    ========================================================================== */
 
-function renderFeed() {
-  const active = getActiveEntries();
-  const groupCount = active.filter((e) => e.type === 'group').length;
-  const privateCount = active.filter((e) => e.type === 'private').length;
+function createBadgeElement(className, text) {
+  const span = document.createElement('span');
+  span.className = `type-badge ${className}`;
+  span.textContent = text;
+  return span;
+}
 
-  el.countAll.textContent = String(active.length);
+function buildEntryCard(entry, currentYear) {
+  const card = document.createElement('div');
+  card.className = 'entry-card';
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.dataset.entryId = entry.id;
+
+  const top = document.createElement('div');
+  top.className = 'entry-card-top';
+
+  const metaLeft = document.createElement('div');
+  metaLeft.className = 'entry-card-meta-left';
+
+  if (entry.section === 'movements') {
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'entry-card-title';
+    renderHighlightedText(titleEl, entry.title || 'Untitled Movement', state.search);
+    metaLeft.appendChild(titleEl);
+
+    const badges = document.createElement('div');
+    badges.className = 'badge-row';
+    badges.appendChild(createBadgeElement('type-movement', 'Fencing Movement'));
+    if (state.viewMode === 'compact' && hasMarkdownTable(entry.notes)) {
+      badges.appendChild(createBadgeElement('badge-table-hint', 'Table'));
+    }
+    metaLeft.appendChild(badges);
+  } else {
+    const dateLine = document.createElement('div');
+    dateLine.className = 'entry-date-line';
+
+    const d = parseLocalDate(entry.date);
+    const dateEl = document.createElement('span');
+    dateEl.className = 'entry-date';
+    dateEl.textContent =
+      d.getFullYear() === currentYear
+        ? fmtShortDate.format(d)
+        : `${fmtShortDate.format(d)}, ${d.getFullYear()}`;
+
+    const weekdayEl = document.createElement('span');
+    weekdayEl.className = 'entry-weekday';
+    weekdayEl.textContent = fmtWeekdayShort.format(d);
+
+    dateLine.appendChild(dateEl);
+    dateLine.appendChild(weekdayEl);
+    metaLeft.appendChild(dateLine);
+
+    if (entry.title) {
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'entry-card-title';
+      renderHighlightedText(titleEl, entry.title, state.search);
+      metaLeft.appendChild(titleEl);
+    }
+
+    const badges = document.createElement('div');
+    badges.className = 'badge-row';
+    badges.appendChild(createBadgeElement(`type-${entry.type}`, typeLabel(entry.type)));
+    badges.appendChild(createBadgeElement(`cat-${entry.category}`, categoryLabel(entry.category)));
+    if (state.viewMode === 'compact' && hasMarkdownTable(entry.notes)) {
+      badges.appendChild(createBadgeElement('badge-table-hint', 'Table'));
+    }
+    metaLeft.appendChild(badges);
+  }
+
+  // Independent pin toggle button
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'card-pin-btn';
+  pinBtn.dataset.pinEntryId = entry.id;
+  pinBtn.setAttribute('aria-pressed', String(Boolean(entry.pinned)));
+  pinBtn.setAttribute('aria-label', entry.pinned ? 'Unpin entry' : 'Pin entry');
+  pinBtn.title = entry.pinned ? 'Unpin' : 'Pin to top';
+  pinBtn.appendChild(createPinSvg());
+
+  top.appendChild(metaLeft);
+  top.appendChild(pinBtn);
+
+  const body = document.createElement('div');
+  body.className = state.viewMode === 'full' ? 'entry-body md-content' : 'entry-body';
+
+  if (state.viewMode === 'compact') {
+    const excerpt = markdownToPlainExcerpt(entry.notes);
+    renderHighlightedText(body, excerpt, state.search);
+  } else {
+    renderMarkdownToElement(body, entry.notes, state.search);
+  }
+
+  card.appendChild(top);
+  card.appendChild(body);
+  return card;
+}
+
+function renderGroupSection(label, items, currentYear, isPinned = false) {
+  const section = document.createElement('section');
+  section.className = 'month-group';
+
+  const heading = document.createElement('h2');
+  heading.className = isPinned ? 'month-heading is-pinned-heading' : 'month-heading';
+  if (isPinned) {
+    heading.appendChild(createPinSvg());
+  }
+  heading.appendChild(document.createTextNode(label));
+  section.appendChild(heading);
+
+  const listWrap = document.createElement('div');
+  listWrap.className = 'month-entries';
+  for (const entry of items) {
+    listWrap.appendChild(buildEntryCard(entry, currentYear));
+  }
+  section.appendChild(listWrap);
+  return section;
+}
+
+function renderFeed() {
+  const diaryActive = getActiveEntriesForSection('diary');
+  const movementsActive = getActiveEntriesForSection('movements');
+
+  el.tabCountDiary.textContent = String(diaryActive.length);
+  el.tabCountMovements.textContent = String(movementsActive.length);
+
+  // Diary session counts
+  const groupCount = diaryActive.filter((e) => e.type === 'group').length;
+  const privateCount = diaryActive.filter((e) => e.type === 'private').length;
+  el.countAll.textContent = String(diaryActive.length);
   el.countGroup.textContent = String(groupCount);
   el.countPrivate.textContent = String(privateCount);
 
+  // Diary feedback vs thoughts counts (scoped to current session filter)
+  const sessionScoped =
+    state.filter === 'all' ? diaryActive : diaryActive.filter((e) => e.type === state.filter);
+  const feedbackCount = sessionScoped.filter((e) => e.category === 'feedback').length;
+  const thoughtsCount = sessionScoped.filter((e) => e.category === 'thoughts').length;
+  el.countCatAll.textContent = String(sessionScoped.length);
+  el.countFeedback.textContent = String(feedbackCount);
+  el.countThoughts.textContent = String(thoughtsCount);
+
+  // Movements counts
+  const pinnedMovCount = movementsActive.filter((e) => e.pinned).length;
+  el.countMovAll.textContent = String(movementsActive.length);
+  el.countMovPinned.textContent = String(pinnedMovCount);
+
   for (const btn of el.filterBtns) {
     btn.setAttribute('aria-pressed', String(btn.dataset.filter === state.filter));
+  }
+  for (const btn of el.catFilterBtns) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.categoryFilter === state.categoryFilter));
+  }
+  for (const btn of el.movFilterBtns) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.movementFilter === state.movementFilter));
   }
 
   const visible = getVisibleEntries();
   el.entriesList.innerHTML = '';
 
+  const isMovements = state.activeTab === 'movements';
+  const totalInTab = isMovements ? movementsActive.length : diaryActive.length;
+
   if (visible.length === 0) {
     el.emptyState.hidden = false;
-    if (active.length === 0) {
-      el.emptyTitle.textContent = 'Your training log starts here';
-      el.emptyDesc.textContent =
-        'Capture notes from group training and private lessons. Everything works offline and syncs privately through your own GitHub Gist.';
-      el.btnEmptyAction.textContent = 'New Entry';
-      el.btnEmptyAction.dataset.action = 'new';
+    if (totalInTab === 0) {
+      if (isMovements) {
+        el.emptyTitle.textContent = 'Permanent fencing movement notes';
+        el.emptyDesc.textContent =
+          'Build your lasting reference library for footwork, lunges, parries, distance, and bladework—complete with formatting, tables, and pinned favorites.';
+        el.btnEmptyAction.textContent = 'New Movement';
+        el.btnEmptyAction.dataset.action = 'new';
+      } else {
+        el.emptyTitle.textContent = 'Your training log starts here';
+        el.emptyDesc.textContent =
+          'Capture fencing feedback and thoughts from group training and private lessons. Everything works offline and syncs privately through your own GitHub Gist.';
+        el.btnEmptyAction.textContent = 'New Entry';
+        el.btnEmptyAction.dataset.action = 'new';
+      }
     } else {
       el.emptyTitle.textContent = 'No matching entries';
-      el.emptyDesc.textContent = state.search.trim()
-        ? `Nothing matched "${state.search.trim()}". Try a different word or clear your filters.`
-        : `You haven't logged any ${state.filter === 'private' ? 'private lessons' : 'group training sessions'} yet.`;
-      el.btnEmptyAction.textContent = state.search.trim() ? 'Clear Search & Filters' : 'New Entry';
-      el.btnEmptyAction.dataset.action = state.search.trim() ? 'reset' : 'new';
+      const hasSearch = Boolean(state.search.trim());
+      el.emptyDesc.textContent = hasSearch
+        ? `Nothing matched "${state.search.trim()}". Try a different keyword or reset your filters.`
+        : 'No entries match your current filter selection.';
+      el.btnEmptyAction.textContent = 'Reset Filters';
+      el.btnEmptyAction.dataset.action = 'reset';
     }
     return;
   }
 
   el.emptyState.hidden = true;
 
-  // Group entries by Year-Month for calm chronological rhythm
-  const groups = new Map();
-  for (const entry of visible) {
-    const d = parseLocalDate(entry.date);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    if (!groups.has(key)) {
-      groups.set(key, { label: fmtMonthYear.format(d), items: [] });
-    }
-    groups.get(key).items.push(entry);
-  }
-
   const frag = document.createDocumentFragment();
   const currentYear = new Date().getFullYear();
 
-  for (const group of groups.values()) {
-    const section = document.createElement('section');
-    section.className = 'month-group';
+  const pinnedItems = visible.filter((e) => e.pinned);
+  const unpinnedItems = visible.filter((e) => !e.pinned);
 
-    const heading = document.createElement('h2');
-    heading.className = 'month-heading';
-    heading.textContent = group.label;
-    section.appendChild(heading);
+  if (pinnedItems.length > 0) {
+    frag.appendChild(renderGroupSection('Pinned', pinnedItems, currentYear, true));
+  }
 
-    const listWrap = document.createElement('div');
-    listWrap.className = 'month-entries';
+  if (unpinnedItems.length > 0) {
+    if (isMovements) {
+      frag.appendChild(
+        renderGroupSection(
+          pinnedItems.length > 0 ? 'All Movements' : 'Permanent Reference',
+          unpinnedItems,
+          currentYear,
+          false
+        )
+      );
+    } else {
+      const groups = new Map();
+      for (const entry of unpinnedItems) {
+        const d = parseLocalDate(entry.date);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        if (!groups.has(key)) {
+          groups.set(key, { label: fmtMonthYear.format(d), items: [] });
+        }
+        groups.get(key).items.push(entry);
+      }
 
-    for (const entry of group.items) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'entry-card';
-      card.dataset.entryId = entry.id;
-
-      const meta = document.createElement('div');
-      meta.className = 'entry-card-meta';
-
-      const d = parseLocalDate(entry.date);
-      const dateEl = document.createElement('span');
-      dateEl.className = 'entry-date';
-      const dateLabel =
-        d.getFullYear() === currentYear
-          ? fmtShortDate.format(d)
-          : `${fmtShortDate.format(d)}, ${d.getFullYear()}`;
-      dateEl.textContent = dateLabel;
-
-      const weekdayEl = document.createElement('span');
-      weekdayEl.className = 'entry-weekday';
-      weekdayEl.textContent = fmtWeekdayShort.format(d);
-      dateEl.appendChild(weekdayEl);
-
-      const badge = document.createElement('span');
-      badge.className = `type-badge type-${entry.type}`;
-      badge.textContent = typeLabel(entry.type);
-
-      meta.appendChild(dateEl);
-      meta.appendChild(badge);
-
-      const body = document.createElement('div');
-      body.className = 'entry-body';
-      renderHighlightedText(body, entry.notes, state.search);
-
-      card.appendChild(meta);
-      card.appendChild(body);
-      listWrap.appendChild(card);
+      for (const group of groups.values()) {
+        frag.appendChild(renderGroupSection(group.label, group.items, currentYear, false));
+      }
     }
-
-    section.appendChild(listWrap);
-    frag.appendChild(section);
   }
 
   el.entriesList.appendChild(frag);
+}
+
+/* ==========================================================================
+   Pinning Helper (Works Across Both Tabs)
+   ========================================================================== */
+
+function togglePinEntry(entryId) {
+  const idx = state.entries.findIndex((e) => e.id === entryId && !e.deleted);
+  if (idx === -1) return;
+
+  const nextPinned = !state.entries[idx].pinned;
+  state.entries[idx] = {
+    ...state.entries[idx],
+    pinned: nextPinned,
+    updatedAt: new Date().toISOString(),
+  };
+
+  persistEntries();
+  renderFeed();
+  if (state.readerEntryId) {
+    renderReader();
+  }
+  showToast(nextPinned ? 'Pinned to top' : 'Unpinned');
+  scheduleAutoSync();
 }
 
 /* ==========================================================================
@@ -496,7 +763,10 @@ function getReaderSequence() {
   if (state.readerEntryId && visible.some((e) => e.id === state.readerEntryId)) {
     return visible;
   }
-  return getActiveEntries();
+  const entry = state.entries.find((e) => e.id === state.readerEntryId && !e.deleted);
+  const section = entry ? entry.section : state.activeTab;
+  const all = getActiveEntriesForSection(section);
+  return [...all.filter((e) => e.pinned), ...all.filter((e) => !e.pinned)];
 }
 
 function openReader(entryId) {
@@ -513,7 +783,6 @@ function openReader(entryId) {
 function closeReader() {
   state.readerEntryId = null;
   el.readerOverlay.hidden = true;
-  toggleFontPopover(false);
   updateBodyScrollLock();
 }
 
@@ -528,31 +797,70 @@ function renderReader() {
   }
 
   const entry = seq[idx];
+  const isMovement = entry.section === 'movements';
   const newer = idx > 0 ? seq[idx - 1] : null;
   const older = idx < seq.length - 1 ? seq[idx + 1] : null;
 
-  el.readerBadge.className = `type-badge type-${entry.type}`;
-  el.readerBadge.textContent = typeLabel(entry.type);
-  el.readerDate.textContent = fmtFullDate.format(parseLocalDate(entry.date));
-  el.readerBody.textContent = entry.notes;
+  el.readerBackLabel.textContent = isMovement ? 'Movements' : 'Diary';
+  el.btnReaderPin.setAttribute('aria-pressed', String(Boolean(entry.pinned)));
+  el.btnReaderPin.setAttribute('aria-label', entry.pinned ? 'Unpin entry' : 'Pin entry');
+  el.btnReaderPin.title = entry.pinned ? 'Unpin' : 'Pin to top';
+
+  // Badges
+  el.readerBadges.innerHTML = '';
+  if (isMovement) {
+    el.readerBadges.appendChild(createBadgeElement('type-movement', 'Fencing Movement'));
+  } else {
+    el.readerBadges.appendChild(createBadgeElement(`type-${entry.type}`, typeLabel(entry.type)));
+    el.readerBadges.appendChild(createBadgeElement(`cat-${entry.category}`, categoryLabel(entry.category)));
+  }
+
+  // Heading & subdate
+  if (isMovement) {
+    el.readerHeading.textContent = entry.title || 'Untitled Movement';
+    el.readerSubdate.textContent = `Permanent note · Updated ${formatRelativeTime(entry.updatedAt)}`;
+    el.readerSubdate.hidden = false;
+  } else if (entry.title) {
+    el.readerHeading.textContent = entry.title;
+    el.readerSubdate.textContent = fmtFullDate.format(parseLocalDate(entry.date));
+    el.readerSubdate.hidden = false;
+  } else {
+    el.readerHeading.textContent = fmtFullDate.format(parseLocalDate(entry.date));
+    el.readerSubdate.hidden = true;
+  }
+
+  // Rich Markdown & Table body
+  renderMarkdownToElement(el.readerBody, entry.notes);
 
   const words = countWords(entry.notes);
   const metaParts = [`${words} ${words === 1 ? 'word' : 'words'}`];
-  if (entry.updatedAt && entry.updatedAt !== entry.createdAt) {
+  if (entry.pinned) metaParts.push('Pinned');
+  if (!isMovement && entry.updatedAt && entry.updatedAt !== entry.createdAt) {
     metaParts.push(`Edited ${formatRelativeTime(entry.updatedAt)}`);
   }
   el.readerMeta.textContent = metaParts.join(' · ');
 
-  // Newer / Older Navigation
+  // Navigation bar
+  el.readerNewerLabel.textContent = isMovement ? 'Previous' : 'Newer';
+  el.readerOlderLabel.textContent = isMovement ? 'Next' : 'Older';
+
   el.btnReaderNewer.disabled = !newer;
   el.readerNewerSub.textContent = newer
-    ? fmtShortDate.format(parseLocalDate(newer.date))
-    : 'Latest entry';
+    ? isMovement
+      ? newer.title || 'Untitled'
+      : newer.title || fmtShortDate.format(parseLocalDate(newer.date))
+    : isMovement
+      ? 'First movement'
+      : 'Latest entry';
 
   el.btnReaderOlder.disabled = !older;
   el.readerOlderSub.textContent = older
-    ? fmtShortDate.format(parseLocalDate(older.date))
-    : 'Oldest entry';
+    ? isMovement
+      ? older.title || 'Untitled'
+      : older.title || fmtShortDate.format(parseLocalDate(older.date))
+    : isMovement
+      ? 'Last movement'
+      : 'Oldest entry';
 
   el.readerPosition.textContent = `${idx + 1} / ${seq.length}`;
 }
@@ -572,13 +880,48 @@ function navigateReader(direction) {
 }
 
 /* ==========================================================================
-   Composer / Editor Sheet
+   Composer / Editor Sheet & Rich Text Formatting
    ========================================================================== */
 
 function setComposerType(type) {
   state.composerType = type === 'private' ? 'private' : 'group';
   el.toggleGroup.setAttribute('aria-pressed', String(state.composerType === 'group'));
   el.togglePrivate.setAttribute('aria-pressed', String(state.composerType === 'private'));
+}
+
+function setComposerCategory(category) {
+  state.composerCategory = category === 'thoughts' ? 'thoughts' : 'feedback';
+  el.toggleFeedback.setAttribute('aria-pressed', String(state.composerCategory === 'feedback'));
+  el.toggleThoughts.setAttribute('aria-pressed', String(state.composerCategory === 'thoughts'));
+}
+
+function setComposerPinned(pinned) {
+  state.composerPinned = Boolean(pinned);
+  el.btnComposerPin.setAttribute('aria-pressed', String(state.composerPinned));
+  el.btnComposerPin.setAttribute('aria-label', state.composerPinned ? 'Unpin entry' : 'Pin entry');
+}
+
+function setComposerPreviewMode(showPreview) {
+  state.composerPreview = Boolean(showPreview);
+  el.btnModeWrite.setAttribute('aria-pressed', String(!state.composerPreview));
+  el.btnModePreview.setAttribute('aria-pressed', String(state.composerPreview));
+  el.entryNotesInput.hidden = state.composerPreview;
+  el.composerPreview.hidden = !state.composerPreview;
+
+  if (state.composerPreview) {
+    const val = el.entryNotesInput.value;
+    if (!val.trim()) {
+      el.composerPreview.innerHTML = '';
+      const empty = document.createElement('p');
+      empty.className = 'composer-preview-empty';
+      empty.textContent = 'Nothing to preview yet.';
+      el.composerPreview.appendChild(empty);
+    } else {
+      renderMarkdownToElement(el.composerPreview, val);
+    }
+  } else {
+    el.entryNotesInput.focus();
+  }
 }
 
 function updateComposerDateDisplay() {
@@ -596,23 +939,41 @@ function updateComposerWordCount() {
 }
 
 function openComposer(entryId = null) {
-  toggleFontPopover(false);
   state.editingEntryId = entryId;
+  setComposerPreviewMode(false);
 
   if (entryId) {
     const existing = state.entries.find((e) => e.id === entryId && !e.deleted);
     if (!existing) return;
-    el.composerTitle.textContent = 'Edit Entry';
+    state.composerSection = existing.section;
+    el.composerTitle.textContent =
+      existing.section === 'movements' ? 'Edit Movement' : 'Edit Entry';
+    el.entryTitleInput.value = existing.title || '';
     setComposerType(existing.type);
+    setComposerCategory(existing.category);
+    setComposerPinned(existing.pinned);
     el.entryDateInput.value = existing.date;
     el.entryNotesInput.value = existing.notes;
   } else {
-    el.composerTitle.textContent = 'New Entry';
-    const defaultType = state.filter === 'private' ? 'private' : 'group';
-    setComposerType(defaultType);
+    state.composerSection = state.activeTab;
+    const isMovement = state.composerSection === 'movements';
+    el.composerTitle.textContent = isMovement ? 'New Movement' : 'New Entry';
+    el.entryTitleInput.value = '';
+    setComposerType(state.filter === 'private' ? 'private' : 'group');
+    setComposerCategory(state.categoryFilter === 'thoughts' ? 'thoughts' : 'feedback');
+    setComposerPinned(isMovement && state.movementFilter === 'pinned');
     el.entryDateInput.value = getTodayDateString();
     el.entryNotesInput.value = '';
   }
+
+  const isMovement = state.composerSection === 'movements';
+  el.composerDiaryMeta.hidden = isMovement;
+  el.entryTitleInput.placeholder = isMovement
+    ? 'Movement name (e.g. Lunge & Recovery, Parry 4 Riposte)…'
+    : 'Optional title…';
+  el.entryNotesInput.placeholder = isMovement
+    ? 'Document mechanics, footwork cues, common mistakes, and drills. Use the toolbar above for headings, lists, or tables.'
+    : 'Write your training notes… drills, fencing feedback, thoughts, or insert a table.';
 
   updateComposerDateDisplay();
   updateComposerWordCount();
@@ -620,9 +981,13 @@ function openComposer(entryId = null) {
   updateBodyScrollLock();
 
   requestAnimationFrame(() => {
-    el.entryNotesInput.focus();
-    const len = el.entryNotesInput.value.length;
-    el.entryNotesInput.setSelectionRange(len, len);
+    if (isMovement && !el.entryTitleInput.value.trim()) {
+      el.entryTitleInput.focus();
+    } else {
+      el.entryNotesInput.focus();
+      const len = el.entryNotesInput.value.length;
+      el.entryNotesInput.setSelectionRange(len, len);
+    }
   });
 }
 
@@ -633,11 +998,20 @@ function closeComposer() {
 }
 
 function saveComposerEntry() {
+  const isMovement = state.composerSection === 'movements';
+  const title = el.entryTitleInput.value.trim();
   const notes = el.entryNotesInput.value.trim();
   const date = el.entryDateInput.value || getTodayDateString();
 
+  if (isMovement && !title) {
+    showToast('Add a movement name before saving.');
+    el.entryTitleInput.focus();
+    return;
+  }
+
   if (!notes) {
     showToast('Write a quick note before saving.');
+    setComposerPreviewMode(false);
     el.entryNotesInput.focus();
     return;
   }
@@ -649,7 +1023,11 @@ function saveComposerEntry() {
     if (idx !== -1) {
       state.entries[idx] = {
         ...state.entries[idx],
+        section: state.composerSection,
         type: state.composerType,
+        category: state.composerCategory,
+        title,
+        pinned: state.composerPinned,
         date,
         notes,
         updatedAt: now,
@@ -662,14 +1040,18 @@ function saveComposerEntry() {
       renderReader();
     }
     closeComposer();
-    showToast('Entry updated');
+    showToast(isMovement ? 'Movement updated' : 'Entry updated');
     scheduleAutoSync();
     return;
   }
 
   const newEntry = {
     id: generateId(),
+    section: state.composerSection,
     type: state.composerType,
+    category: state.composerCategory,
+    title,
+    pinned: state.composerPinned,
     date,
     notes,
     createdAt: now,
@@ -681,8 +1063,229 @@ function saveComposerEntry() {
   persistEntries();
   renderFeed();
   closeComposer();
-  showToast('Entry saved');
+  showToast(isMovement ? 'Movement saved' : 'Entry saved');
   scheduleAutoSync();
+}
+
+/* ---------- Formatting Actions ---------- */
+
+function replaceTextareaRange(start, end, replacement, selectStart, selectEnd) {
+  const ta = el.entryNotesInput;
+  const scrollTop = ta.scrollTop;
+  const before = ta.value.slice(0, start);
+  const after = ta.value.slice(end);
+  ta.value = before + replacement + after;
+  ta.focus();
+  ta.setSelectionRange(selectStart, selectEnd);
+  ta.scrollTop = scrollTop;
+  updateComposerWordCount();
+}
+
+function applyInlineFormat(prefix, suffix, placeholder) {
+  if (state.composerPreview) setComposerPreviewMode(false);
+  const ta = el.entryNotesInput;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  const selected = ta.value.slice(start, end);
+
+  if (selected) {
+    // Toggle off if already wrapped
+    if (
+      start >= prefix.length &&
+      ta.value.slice(start - prefix.length, start) === prefix &&
+      ta.value.slice(end, end + suffix.length) === suffix
+    ) {
+      replaceTextareaRange(
+        start - prefix.length,
+        end + suffix.length,
+        selected,
+        start - prefix.length,
+        end - prefix.length
+      );
+      return;
+    }
+    const wrapped = `${prefix}${selected}${suffix}`;
+    replaceTextareaRange(start, end, wrapped, start + prefix.length, start + prefix.length + selected.length);
+  } else {
+    const inserted = `${prefix}${placeholder}${suffix}`;
+    replaceTextareaRange(
+      start,
+      end,
+      inserted,
+      start + prefix.length,
+      start + prefix.length + placeholder.length
+    );
+  }
+}
+
+function applyLinePrefix(prefixBuilder) {
+  if (state.composerPreview) setComposerPreviewMode(false);
+  const ta = el.entryNotesInput;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  const val = ta.value;
+
+  const lineStart = val.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+  let lineEnd = val.indexOf('\n', end);
+  if (lineEnd === -1) lineEnd = val.length;
+
+  const block = val.slice(lineStart, lineEnd);
+  const lines = block.split('\n');
+  const updated = lines
+    .map((line, i) => `${prefixBuilder(i)}${line}`)
+    .join('\n');
+
+  replaceTextareaRange(lineStart, lineEnd, updated, lineStart, lineStart + updated.length);
+}
+
+function handleFormatAction(action) {
+  switch (action) {
+    case 'heading':
+      applyLinePrefix(() => '## ');
+      break;
+    case 'bold':
+      applyInlineFormat('**', '**', 'bold text');
+      break;
+    case 'italic':
+      applyInlineFormat('*', '*', 'italic text');
+      break;
+    case 'underline':
+      applyInlineFormat('++', '++', 'underlined text');
+      break;
+    case 'bullet':
+      applyLinePrefix(() => '- ');
+      break;
+    case 'numbered':
+      applyLinePrefix((i) => `${i + 1}. `);
+      break;
+    case 'checklist':
+      applyLinePrefix(() => '- [ ] ');
+      break;
+    case 'quote':
+      applyLinePrefix(() => '> ');
+      break;
+  }
+}
+
+/* ==========================================================================
+   Insert Table Builder Modal
+   ========================================================================== */
+
+function resizeTableBuffer(newCols, newRows) {
+  const cols = Math.max(2, Math.min(6, newCols));
+  const rows = Math.max(1, Math.min(10, newRows));
+
+  const headers = [];
+  for (let c = 0; c < cols; c++) {
+    headers.push(state.tableHeaders[c] || '');
+  }
+
+  const cells = [];
+  for (let r = 0; r < rows; r++) {
+    const row = [];
+    for (let c = 0; c < cols; c++) {
+      row.push((state.tableCells[r] && state.tableCells[r][c]) || '');
+    }
+    cells.push(row);
+  }
+
+  state.tableCols = cols;
+  state.tableRows = rows;
+  state.tableHeaders = headers;
+  state.tableCells = cells;
+}
+
+function renderTableBuilder() {
+  el.tableColsVal.textContent = String(state.tableCols);
+  el.tableRowsVal.textContent = String(state.tableRows);
+  el.btnColsDec.disabled = state.tableCols <= 2;
+  el.btnColsInc.disabled = state.tableCols >= 6;
+  el.btnRowsDec.disabled = state.tableRows <= 1;
+  el.btnRowsInc.disabled = state.tableRows >= 10;
+
+  el.tableBuilderGrid.innerHTML = '';
+  const thead = document.createElement('thead');
+  const headTr = document.createElement('tr');
+  for (let c = 0; c < state.tableCols; c++) {
+    const th = document.createElement('th');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'table-cell-input is-header';
+    inp.placeholder = `Header ${c + 1}`;
+    inp.value = state.tableHeaders[c] || '';
+    inp.dataset.headerCol = String(c);
+    inp.addEventListener('input', () => {
+      state.tableHeaders[c] = inp.value;
+    });
+    th.appendChild(inp);
+    headTr.appendChild(th);
+  }
+  thead.appendChild(headTr);
+  el.tableBuilderGrid.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  for (let r = 0; r < state.tableRows; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < state.tableCols; c++) {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'table-cell-input';
+      inp.placeholder = `Row ${r + 1}`;
+      inp.value = (state.tableCells[r] && state.tableCells[r][c]) || '';
+      inp.addEventListener('input', () => {
+        state.tableCells[r][c] = inp.value;
+      });
+      td.appendChild(inp);
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  el.tableBuilderGrid.appendChild(tbody);
+}
+
+function openTableModal() {
+  state.tableCols = 3;
+  state.tableRows = 3;
+  state.tableHeaders = ['', '', ''];
+  state.tableCells = [
+    ['', '', ''],
+    ['', '', ''],
+    ['', '', ''],
+  ];
+  renderTableBuilder();
+  el.tableModal.hidden = false;
+  updateBodyScrollLock();
+
+  requestAnimationFrame(() => {
+    const first = el.tableBuilderGrid.querySelector('input');
+    if (first) first.focus();
+  });
+}
+
+function closeTableModal() {
+  el.tableModal.hidden = true;
+  updateBodyScrollLock();
+}
+
+function insertBuiltTable() {
+  if (state.composerPreview) setComposerPreviewMode(false);
+  const mdTable = buildMarkdownTable(state.tableHeaders, state.tableCells);
+  const ta = el.entryNotesInput;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+
+  const needsLeadingNewlines = start > 0 && !ta.value.slice(0, start).endsWith('\n\n')
+    ? ta.value.slice(0, start).endsWith('\n') ? '\n' : '\n\n'
+    : '';
+  const needsTrailingNewlines = end < ta.value.length && !ta.value.slice(end).startsWith('\n\n')
+    ? '\n\n'
+    : '\n';
+
+  const block = `${needsLeadingNewlines}${mdTable}${needsTrailingNewlines}`;
+  closeTableModal();
+  const cursorPos = start + block.length;
+  replaceTextareaRange(start, end, block, cursorPos, cursorPos);
 }
 
 /* ==========================================================================
@@ -725,7 +1328,6 @@ function confirmDeleteEntry() {
   closeConfirmModal();
   renderFeed();
 
-  // If deleted from inside the reader, advance smoothly to adjacent entry or close
   if (state.readerEntryId === id) {
     const remaining = seqBefore.filter((e) => e.id !== id);
     if (remaining.length === 0) {
@@ -827,7 +1429,6 @@ function renderSyncSheet() {
 }
 
 function openSyncModal() {
-  toggleFontPopover(false);
   if (!state.syncConfig) {
     el.syncSetupError.hidden = true;
     state.syncError = '';
@@ -955,7 +1556,7 @@ function handleDisconnectSync() {
    ========================================================================== */
 
 function exportBackupJson() {
-  const activeOnly = getActiveEntries();
+  const activeOnly = state.entries.filter((e) => !e.deleted);
   const content = serializeDiaryPayload(activeOnly);
   const blob = new Blob([content], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -978,11 +1579,11 @@ async function importBackupJson(file) {
       showToast('No entries found in that JSON file');
       return;
     }
-    const beforeCount = getActiveEntries().length;
+    const beforeCount = state.entries.filter((e) => !e.deleted).length;
     state.entries = mergeEntries(state.entries, imported);
     persistEntries();
     renderFeed();
-    const afterCount = getActiveEntries().length;
+    const afterCount = state.entries.filter((e) => !e.deleted).length;
     const added = Math.max(0, afterCount - beforeCount);
     showToast(added > 0 ? `Imported ${added} new ${added === 1 ? 'entry' : 'entries'}` : 'Backup merged');
     scheduleAutoSync();
@@ -1011,6 +1612,7 @@ function updateBodyScrollLock() {
   const locked =
     !el.readerOverlay.hidden ||
     !el.composerModal.hidden ||
+    !el.tableModal.hidden ||
     !el.syncModal.hidden ||
     !el.confirmModal.hidden;
   document.body.classList.toggle('no-scroll', locked);
@@ -1026,31 +1628,9 @@ function bindEvents() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
   });
 
-  // Aa Font switcher (from header & reader)
-  const handleFontToggleClick = (e) => {
-    e.stopPropagation();
-    toggleFontPopover();
-  };
-  el.btnFontSwitcher.addEventListener('click', handleFontToggleClick);
-  el.btnReaderFont.addEventListener('click', handleFontToggleClick);
-
-  for (const opt of el.fontOptions) {
-    opt.addEventListener('click', () => {
-      applyFont(opt.dataset.fontChoice);
-      toggleFontPopover(false);
-    });
-  }
-
-  document.addEventListener('click', (e) => {
-    if (
-      !el.fontPopover.hidden &&
-      !el.fontPopover.contains(e.target) &&
-      !el.btnFontSwitcher.contains(e.target) &&
-      !el.btnReaderFont.contains(e.target)
-    ) {
-      toggleFontPopover(false);
-    }
-  });
+  // Primary Tabs (Diary vs Movements)
+  el.tabDiary.addEventListener('click', () => applyTab('diary'));
+  el.tabMovements.addEventListener('click', () => applyTab('movements'));
 
   // Search
   el.searchInput.addEventListener('input', () => {
@@ -1067,10 +1647,26 @@ function bindEvents() {
     el.searchInput.focus();
   });
 
-  // Filters (All / Group / Private)
+  // Diary Session filters (All / Group / Private)
   for (const btn of el.filterBtns) {
     btn.addEventListener('click', () => {
       state.filter = btn.dataset.filter;
+      renderFeed();
+    });
+  }
+
+  // Diary Category filters (All / Fencing Feedback / Thoughts)
+  for (const btn of el.catFilterBtns) {
+    btn.addEventListener('click', () => {
+      state.categoryFilter = btn.dataset.categoryFilter;
+      renderFeed();
+    });
+  }
+
+  // Movements filters (All / Pinned)
+  for (const btn of el.movFilterBtns) {
+    btn.addEventListener('click', () => {
+      state.movementFilter = btn.dataset.movementFilter;
       renderFeed();
     });
   }
@@ -1082,10 +1678,26 @@ function bindEvents() {
     });
   }
 
-  // Entry card click -> Open Distraction-Free Reader
+  // Feed click & keyboard activation (card open + inline pin button)
   el.entriesList.addEventListener('click', (e) => {
+    const pinBtn = e.target.closest('.card-pin-btn');
+    if (pinBtn && pinBtn.dataset.pinEntryId) {
+      e.stopPropagation();
+      togglePinEntry(pinBtn.dataset.pinEntryId);
+      return;
+    }
     const card = e.target.closest('.entry-card');
     if (card && card.dataset.entryId) {
+      openReader(card.dataset.entryId);
+    }
+  });
+
+  el.entriesList.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('.card-pin-btn')) return;
+    const card = e.target.closest('.entry-card');
+    if (card && card.dataset.entryId) {
+      e.preventDefault();
       openReader(card.dataset.entryId);
     }
   });
@@ -1094,9 +1706,14 @@ function bindEvents() {
   el.btnEmptyAction.addEventListener('click', () => {
     if (el.btnEmptyAction.dataset.action === 'reset') {
       state.search = '';
-      state.filter = 'all';
       el.searchInput.value = '';
       el.searchClear.hidden = true;
+      if (state.activeTab === 'movements') {
+        state.movementFilter = 'all';
+      } else {
+        state.filter = 'all';
+        state.categoryFilter = 'all';
+      }
       renderFeed();
     } else {
       openComposer(null);
@@ -1105,8 +1722,11 @@ function bindEvents() {
 
   el.btnNewEntry.addEventListener('click', () => openComposer(null));
 
-  // Reader actions & Newer/Older navigation
+  // Reader actions & navigation
   el.btnReaderClose.addEventListener('click', closeReader);
+  el.btnReaderPin.addEventListener('click', () => {
+    if (state.readerEntryId) togglePinEntry(state.readerEntryId);
+  });
   el.btnReaderEdit.addEventListener('click', () => {
     if (state.readerEntryId) openComposer(state.readerEntryId);
   });
@@ -1123,6 +1743,7 @@ function bindEvents() {
     'touchstart',
     (e) => {
       if (e.touches.length !== 1) return;
+      if (e.target.closest('.md-table-wrap')) return; // let wide tables scroll horizontally
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
     },
@@ -1131,9 +1752,11 @@ function bindEvents() {
   el.readerScroll.addEventListener(
     'touchend',
     (e) => {
-      if (e.changedTouches.length !== 1) return;
+      if (e.changedTouches.length !== 1 || touchStartX === 0) return;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
+      touchStartX = 0;
+      touchStartY = 0;
       if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6) {
         if (dx > 0) navigateReader('newer');
         else navigateReader('older');
@@ -1147,8 +1770,11 @@ function bindEvents() {
   el.composerModal.addEventListener('click', (e) => {
     if (e.target === el.composerModal) closeComposer();
   });
+  el.btnComposerPin.addEventListener('click', () => setComposerPinned(!state.composerPinned));
   el.toggleGroup.addEventListener('click', () => setComposerType('group'));
   el.togglePrivate.addEventListener('click', () => setComposerType('private'));
+  el.toggleFeedback.addEventListener('click', () => setComposerCategory('feedback'));
+  el.toggleThoughts.addEventListener('click', () => setComposerCategory('thoughts'));
   el.entryDateInput.addEventListener('change', updateComposerDateDisplay);
   el.btnDateToday.addEventListener('click', () => {
     el.entryDateInput.value = getTodayDateString();
@@ -1158,6 +1784,53 @@ function bindEvents() {
   el.composerForm.addEventListener('submit', (e) => {
     e.preventDefault();
     saveComposerEntry();
+  });
+
+  // Formatting toolbar & Write/Preview toggle
+  for (const btn of el.formatBtns) {
+    btn.addEventListener('click', () => handleFormatAction(btn.dataset.fmt));
+  }
+  el.btnInsertTable.addEventListener('click', openTableModal);
+  el.btnModeWrite.addEventListener('click', () => setComposerPreviewMode(false));
+  el.btnModePreview.addEventListener('click', () => setComposerPreviewMode(true));
+
+  // Rich formatting shortcuts inside textarea
+  el.entryNotesInput.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'b') {
+      e.preventDefault();
+      handleFormatAction('bold');
+    } else if (key === 'i') {
+      e.preventDefault();
+      handleFormatAction('italic');
+    } else if (key === 'u') {
+      e.preventDefault();
+      handleFormatAction('underline');
+    }
+  });
+
+  // Table Builder Modal controls
+  el.btnTableCancel.addEventListener('click', closeTableModal);
+  el.tableModal.addEventListener('click', (e) => {
+    if (e.target === el.tableModal) closeTableModal();
+  });
+  el.btnTableConfirm.addEventListener('click', insertBuiltTable);
+  el.btnColsDec.addEventListener('click', () => {
+    resizeTableBuffer(state.tableCols - 1, state.tableRows);
+    renderTableBuilder();
+  });
+  el.btnColsInc.addEventListener('click', () => {
+    resizeTableBuffer(state.tableCols + 1, state.tableRows);
+    renderTableBuilder();
+  });
+  el.btnRowsDec.addEventListener('click', () => {
+    resizeTableBuffer(state.tableCols, state.tableRows - 1);
+    renderTableBuilder();
+  });
+  el.btnRowsInc.addEventListener('click', () => {
+    resizeTableBuffer(state.tableCols, state.tableRows + 1);
+    renderTableBuilder();
   });
 
   // Sync sheet
@@ -1198,16 +1871,15 @@ function bindEvents() {
 
   // Global keyboard shortcuts
   document.addEventListener('keydown', (e) => {
-    // Save shortcut in composer
-    if (!el.composerModal.hidden && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    if (!el.composerModal.hidden && el.tableModal.hidden && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       saveComposerEntry();
       return;
     }
 
     if (e.key === 'Escape') {
-      if (!el.fontPopover.hidden) {
-        toggleFontPopover(false);
+      if (!el.tableModal.hidden) {
+        closeTableModal();
       } else if (!el.confirmModal.hidden) {
         closeConfirmModal();
       } else if (!el.composerModal.hidden) {
@@ -1220,10 +1892,10 @@ function bindEvents() {
       return;
     }
 
-    // Reader arrow navigation
     if (
       !el.readerOverlay.hidden &&
       el.composerModal.hidden &&
+      el.tableModal.hidden &&
       el.confirmModal.hidden &&
       el.syncModal.hidden
     ) {
@@ -1237,11 +1909,11 @@ function bindEvents() {
       return;
     }
 
-    // Quick search focus with '/'
     if (
       e.key === '/' &&
       el.readerOverlay.hidden &&
       el.composerModal.hidden &&
+      el.tableModal.hidden &&
       el.syncModal.hidden &&
       el.confirmModal.hidden &&
       document.activeElement !== el.searchInput &&
@@ -1281,19 +1953,27 @@ function registerServiceWorker() {
 }
 
 function init() {
-  // Load persisted preferences
+  // Remove deprecated font preference key if present
+  try {
+    localStorage.removeItem('td_font_v1');
+  } catch {
+    // ignore
+  }
+
   const savedTheme = localStorage.getItem(KEYS.THEME);
   const prefersDark =
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyTheme(savedTheme || (prefersDark ? 'dark' : 'light'), false);
 
-  const savedFont = localStorage.getItem(KEYS.FONT) || 'serif';
-  applyFont(savedFont, false);
-
   const savedView = localStorage.getItem(KEYS.VIEW_MODE) || 'compact';
-  applyViewMode(savedView, false);
+  state.viewMode = savedView === 'full' ? 'full' : 'compact';
+  el.entriesList.dataset.view = state.viewMode;
+  for (const btn of el.viewBtns) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.viewMode === state.viewMode));
+  }
 
-  // Load entries & sync config
+  const savedTab = localStorage.getItem(KEYS.TAB) || 'diary';
+
   state.entries = loadEntriesFromStorage();
   state.syncConfig = loadSyncConfig();
   if (state.syncConfig) {
@@ -1303,11 +1983,10 @@ function init() {
   }
 
   bindEvents();
-  renderFeed();
+  applyTab(savedTab, false);
   updateOnlineIndicator();
   registerServiceWorker();
 
-  // Auto-sync on launch if connected
   if (state.syncConfig && navigator.onLine) {
     runSync({ manual: false });
   }
